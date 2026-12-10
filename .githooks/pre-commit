@@ -2,3 +2,13 @@
 set -eu
 
 git diff --cached --check
+
+if git cat-file -e :composer.json 2>/dev/null; then
+    git show :composer.json | php -r '
+        json_decode(stream_get_contents(STDIN));
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            fwrite(STDERR, "Invalid JSON in staged composer.json: " . json_last_error_msg() . PHP_EOL);
+            exit(1);
+        }
+    '
+fi
