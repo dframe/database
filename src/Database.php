@@ -60,6 +60,11 @@ class Database extends PdoWrapper
     private $setQuery;
 
     /**
+     * @var int|mixed
+     */
+    private int $transactionCounter = 0;
+
+    /**
      * __construct function.
      *
      * @param array $dsn
@@ -281,7 +286,7 @@ class Database extends PdoWrapper
         $sql .= $this->getHaving();
         $sql .= $this->getOrderBy();
         $sql .= $this->getLimit();
-        
+
         $this->setQuery = null;
         $this->setWhere = null;
         $this->setGroupBy = null;
@@ -445,5 +450,76 @@ class Database extends PdoWrapper
 
         $this->setQuery($sql);
         $this->setParams($dataToInsert);
+    }
+
+    /**
+     * Start PDO Transaction.
+     */
+    public function start()
+    {
+        $level = $this->transactionCounter + 1;
+        if ($level === 1) {
+            $started = $this->beginTransaction();
+        } else {
+            $started = $this->exec('SAVEPOINT trans' . $level) !== false;
+        }
+
+        if ($started) {
+            $this->transactionCounter = $level;
+        }
+
+        return $started;
+    }
+
+    /**
+     * Start PDO Commit.
+     */
+    public function end()
+    {
+        $level = $this->transactionCounter;
+        if ($level === 0) {
+            return false;
+        }
+
+        if ($level === 1) {
+            $ended = $this->commit();
+        } else {
+            $ended = $this->exec('RELEASE SAVEPOINT trans' . $level) !== false;
+        }
+
+        if ($ended) {
+            $this->transactionCounter--;
+        }
+
+        return $ended;
+    }
+
+    /**
+     * Start PDO Rollback.
+     *
+     * @return    bool
+     */
+    public function back()
+    {
+        $level = $this->transactionCounter;
+        if ($level === 0) {
+            return false;
+        }
+
+        if ($level === 1) {
+            $rolledBack = $this->rollBack();
+        } else {
+            if ($this->exec('ROLLBACK TO SAVEPOINT trans' . $level) === false) {
+                return false;
+            }
+
+            $rolledBack = $this->exec('RELEASE SAVEPOINT trans' . $level) !== false;
+        }
+
+        if ($rolledBack) {
+            $this->transactionCounter--;
+        }
+
+        return $rolledBack;
     }
 }
